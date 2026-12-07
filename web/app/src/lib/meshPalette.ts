@@ -8,16 +8,28 @@ export const GRID = 4;
 const cache = new Map<string, Rgb[]>();
 
 /**
- * Pushes a cell's colour toward something white text stands on: a little more
- * saturated, and no brighter than a mid-dark tone. Dark cells stay as they are,
- * so a mostly black sleeve still makes a mostly black backdrop.
+ * Shapes each sampled cell so the album's dominant hue carries strongly into
+ * the mesh and surrounding UI without washing out into gray or blowing out
+ * white text. Richer saturation + a measured luminance ceiling preserves
+ * vivid tones (like deep lime/olive) while keeping dark areas grounded.
  */
 function shape([r, g, b]: Rgb): Rgb {
-  const gray = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const saturated = [r, g, b].map((v) => gray + (v - gray) * 1.3) as Rgb;
-  const luminance = gray / 255;
-  const k = luminance > 0.38 ? 0.38 / luminance : 1;
-  return saturated.map((v) => Math.round(Math.min(255, Math.max(0, v * k)))) as Rgb;
+  const baseGray = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const satBoost = 1.45;
+  const satR = baseGray + (r - baseGray) * satBoost;
+  const satG = baseGray + (g - baseGray) * satBoost;
+  const satB = baseGray + (b - baseGray) * satBoost;
+
+  const postGray = Math.max(0, 0.2126 * satR + 0.7152 * satG + 0.0722 * satB);
+  const luminance = postGray / 255;
+  const maxLuminance = 0.44;
+  const k = luminance > maxLuminance ? maxLuminance / luminance : 1;
+
+  return [
+    Math.round(Math.min(255, Math.max(0, satR * k))),
+    Math.round(Math.min(255, Math.max(0, satG * k))),
+    Math.round(Math.min(255, Math.max(0, satB * k))),
+  ];
 }
 
 /**
