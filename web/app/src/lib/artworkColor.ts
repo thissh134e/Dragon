@@ -10,10 +10,13 @@ export interface ArtworkColor {
 
 const cache = new Map<string, ArtworkColor>();
 
+const SATURATION_BOOST = 1.35;
+const DARK_CAP = 128;
+
 /**
- * The artwork's average colour, drawn from a tiny copy of it on a canvas.
- * YouTube's image hosts send `Access-Control-Allow-Origin: *`, so the canvas
- * stays readable without the extension.
+ * Samples an 8x8 thumbnail of the artwork and shapes its mean RGB so the
+ * continuous bleed stays rich in hue (like vivid green/olive sleeves) without
+ * crushing down into a muddy dark gray or washing out white text.
  */
 async function measure(url: string): Promise<ArtworkColor> {
   const image = new Image();
@@ -38,12 +41,20 @@ async function measure(url: string): Promise<ArtworkColor> {
   }
   const n = data.length / 4;
   [r, g, b] = [r / n, g / n, b / n];
-  // Apple darkens the colour behind its dark layout; keep text legible.
-  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  const dark = luminance < 0.6;
-  const k = dark ? Math.min(1, 0.55 / Math.max(luminance, 0.05)) * 0.6 : 1;
-  const scale = (v: number) => Math.round(dark ? Math.min(v * k, 90) : v);
-  return { background: `rgb(${scale(r)}, ${scale(g)}, ${scale(b)})`, dark };
+
+  const gray = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const satR = gray + (r - gray) * SATURATION_BOOST;
+  const satG = gray + (g - gray) * SATURATION_BOOST;
+  const satB = gray + (b - gray) * SATURATION_BOOST;
+
+  const luminance = (0.2126 * satR + 0.7152 * satG + 0.0722 * satB) / 255;
+  const dark = luminance < 0.62;
+  const k = dark ? Math.min(1, 0.58 / Math.max(luminance, 0.08)) * 0.85 : 1;
+
+  const scale = (v: number) =>
+    Math.round(Math.min(255, Math.max(0, dark ? Math.min(v * k, DARK_CAP) : v)));
+
+  return { background: `rgb(${scale(satR)}, ${scale(satG)}, ${scale(satB)})`, dark };
 }
 
 export function useArtworkColor(url: string | null | undefined): ArtworkColor | null {
